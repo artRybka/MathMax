@@ -4,13 +4,26 @@ Aplikacja do nauki **dodawania i odejmowania** dla Maksymiliana (8 lat).
 Maks prowadzi w niej własną firmę samochodową: przyjmuje zlecenia, liczy auta
 na parkingu, zarabia pieniądze i kupuje nowe samochody do swojej floty.
 
-## Jak uruchomić (stary MacBook Air)
+## Jak uruchomić (Mac mini / MacBook)
 
 1. Pobierz plik `index.html` (lub cały folder) na komputer.
 2. Kliknij dwukrotnie `index.html` — otworzy się w Safari/Chrome.
 3. To wszystko. **Nie potrzeba internetu** ani instalowania czegokolwiek —
    aplikacja działa w całości offline, a postępy zapisują się same
    w przeglądarce.
+
+### 🔊 Czytanie na głos
+
+Aplikacja czyta po polsku treść zadań, pochwały i liczenie — używa
+polskiego głosu wbudowanego w macOS (np. „Zosia"), bez internetu.
+Lektor automatycznie czyta każde nowe zlecenie; przycisk
+**„🔊 Przeczytaj polecenie"** powtarza je w każdej chwili, a przy
+**„👆 Policz ze mną"** lektor liczy auta razem z numerkami.
+Czytanie można wyłączyć w Ustawieniach (⚙️).
+
+Jeśli głos nie brzmi po polsku, dodaj polski głos w ustawieniach macOS:
+*Ustawienia systemowe → Dostępność → Zawartość mówiona → Głos systemowy →
+Zarządzaj głosami → Polski*.
 
 ## Dlaczego to uczy *rozumienia*, a nie tylko wyników
 

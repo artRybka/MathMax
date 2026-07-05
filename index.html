@@ -437,6 +437,7 @@
     </div>
 
     <div class="helpers">
+      <button type="button" id="btnSpeak">🔊 Przeczytaj polecenie</button>
       <button type="button" id="btnCount">👆 Policz ze mną</button>
     </div>
 
@@ -483,6 +484,11 @@
   <div class="modal">
     <button class="close" type="button" data-close="settingsOverlay">✕</button>
     <h2>⚙️ Ustawienia (dla rodzica)</h2>
+    <div class="setrow">
+      <label><input type="checkbox" id="optSpeech"> Czytanie poleceń na głos</label>
+      <div class="desc">Lektor czyta po polsku treść zadań, liczenie i podpowiedzi
+        (używa polskiego głosu wbudowanego w macOS).</div>
+    </div>
     <div class="setrow">
       <label><input type="checkbox" id="optSound"> Dźwięki</label>
       <div class="desc">Ciche, łagodne tony przy poprawnej odpowiedzi.</div>
@@ -555,6 +561,7 @@
     owned: [],           // id kupionych aut
     sound: true,
     anim: true,
+    speech: true,
     started: false
   };
 
@@ -573,6 +580,7 @@
         state.owned = Array.isArray(s.owned) ? s.owned : [];
         state.sound = s.sound !== false;
         state.anim = s.anim !== false;
+        state.speech = s.speech !== false;
       }
     } catch (e) {}
   }
@@ -589,6 +597,13 @@
     var d = n % 10, h = n % 100;
     if (d >= 2 && d <= 4 && (h < 12 || h > 14)) return "auta";
     return "aut";
+  }
+  // 1 złoty, 2 złote, 5 złotych
+  function zlWord(n) {
+    if (n === 1) return "złoty";
+    var d = n % 10, h = n % 100;
+    if (d >= 2 && d <= 4 && (h < 12 || h > 14)) return "złote";
+    return "złotych";
   }
 
   var timeouts = [];
@@ -632,6 +647,52 @@
   function soundGood()   { tone(523, 0, 350); tone(659, 180, 400); }
   function soundBuy()    { tone(440, 0, 300); tone(554, 150, 350); }
   function soundLevel()  { tone(523, 0, 300); tone(659, 200, 300); tone(784, 400, 500); }
+
+  /* =====================  CZYTANIE NA GŁOS (lektor)  ===================== */
+
+  var plVoice = null;
+  function pickVoice() {
+    if (!window.speechSynthesis) return;
+    var voices = speechSynthesis.getVoices();
+    var best = null;
+    for (var i = 0; i < voices.length; i++) {
+      var v = voices[i];
+      if (v.lang && v.lang.toLowerCase().indexOf("pl") === 0) {
+        if (!best) best = v;
+        // preferuj polski głos macOS
+        if (v.name && v.name.indexOf("Zosia") !== -1) best = v;
+      }
+    }
+    plVoice = best;
+  }
+  if (window.speechSynthesis) {
+    pickVoice();
+    speechSynthesis.onvoiceschanged = pickVoice;
+  }
+
+  function sayText(text, queue) {
+    if (!state.speech || !window.speechSynthesis) return;
+    try {
+      if (!queue) speechSynthesis.cancel();
+      // usuń emoji i symbole, zostaw słowa, cyfry i interpunkcję
+      var clean = String(text)
+        .replace(/[\u{1F000}-\u{1FAFF}\u{2190}-\u{27BF}\u{FE0F}\u{200D}]/gu, "")
+        .replace(/−/g, " minus ")
+        .replace(/\s+/g, " ").trim();
+      if (!clean) return;
+      var u = new SpeechSynthesisUtterance(clean);
+      u.lang = "pl-PL";
+      if (plVoice) u.voice = plVoice;
+      u.rate = 0.95;   // odrobinę wolniej — wyraźniej dla dziecka
+      speechSynthesis.speak(u);
+    } catch (e) {}
+  }
+  function say(text)      { sayText(text, false); }
+  function sayQueued(text){ sayText(text, true); }
+  // queue=true: nie przerywa aktualnej wypowiedzi (np. powitania lub pochwały)
+  function sayTask(queue) {
+    sayText($("storyText").textContent + " " + $("storySub").textContent, queue);
+  }
 
   /* =====================  ZADANIA  ===================== */
 
@@ -778,12 +839,14 @@
         })(i);
       }
     }
+    sayTask(true);
   }
 
   /* =====================  LICZENIE ZE MNĄ  ===================== */
 
-  function countWithMe(done) {
+  function countWithMe(done, startDelay) {
     // Numerki 1..N pojawiają się kolejno nad autami na parkingu
+    var start = startDelay || 400;
     var cars = lotCars();
     var visible = [];
     for (var i = 0; i < cars.length; i++) {
@@ -800,8 +863,9 @@
           num.textContent = idx + 1;
           num.classList.add("show");
           tone(392 + idx * 20, 0, 180);
+          sayQueued(String(idx + 1)); // lektor liczy: jeden, dwa, trzy…
           if (idx === visible.length - 1 && done) later(done, 700);
-        }, 400 + idx * 700);
+        }, start + idx * 700);
       })(i);
     }
     if (visible.length === 0 && done) later(done, 400);
@@ -840,6 +904,8 @@
       updateHud();
 
       var praise = pick(["Brawo, Prezesie!", "Świetna robota!", "Doskonale!", "Tak jest!", "Super!"]);
+      say(praise + " " + task.a + (task.op === "+" ? " plus " : " minus ") + task.b +
+          " równa się " + task.answer + ". Zarabiasz " + reward + " " + zlWord(reward) + "!");
       banner.className = "banner good show";
       banner.innerHTML = "✅ " + praise + " " +
         task.a + " " + (task.op === "+" ? "+" : "−") + " " + task.b + " = <strong>" + task.answer + "</strong>. " +
@@ -854,7 +920,8 @@
       if (attempts === 1) {
         banner.className = "banner try show";
         banner.innerHTML = "🤔 Prawie! Policzmy auta razem — popatrz na parking.";
-        countWithMe(null);
+        say("Prawie! Policzmy auta razem. Popatrz na parking.");
+        countWithMe(null, 2400);
       } else {
         solved = true;
         banner.className = "banner try show";
@@ -864,7 +931,8 @@
           '<br><button class="next" type="button" id="btnNext">🚚 Następne zlecenie</button>';
         typed = String(task.answer);
         renderEquation();
-        countWithMe(null);
+        say("Poprawna odpowiedź to " + task.answer + ". Policz auta ze mną i lecimy dalej!");
+        countWithMe(null, 3400);
         $("btnNext").addEventListener("click", nextAfterSolve);
       }
     }
@@ -899,6 +967,9 @@
       ? "Ukończyłeś wszystkie poziomy! Twoja firma to teraz <strong>" + lvl.title + "</strong>. Graj dalej i powiększaj majątek!"
       : "Awans! Twoja firma nazywa się teraz <strong>" + lvl.title + "</strong>.<br>Nowe wyzwanie: " + lvl.name + ".")
       + "<br>Premia: <strong>+" + bonus + " zł</strong> 💰";
+    say(isLast
+      ? "Jesteś mistrzem! Ukończyłeś wszystkie poziomy!"
+      : "Awans! Twoja firma nazywa się teraz " + lvl.title + ". Dostajesz premię " + bonus + " " + zlWord(bonus) + "!");
     $("levelUpOverlay").className = "overlay show";
   }
 
@@ -959,6 +1030,9 @@
     var m = $("shopMath");
     m.textContent = "💰 " + before + " zł − " + item.price + " zł = " + state.money + " zł";
     m.className = "shop-math show";
+    say("Kupione! Miałeś " + before + " " + zlWord(before) + ". " +
+        before + " minus " + item.price + " równa się " + state.money +
+        ". Zostało Ci " + state.money + " " + zlWord(state.money) + ".");
   }
 
   function renderLevelPick() {
@@ -1008,10 +1082,12 @@
   });
 
   $("btnCount").addEventListener("click", function () { countWithMe(null); });
+  $("btnSpeak").addEventListener("click", function () { sayTask(false); });
 
   $("btnStart").addEventListener("click", function () {
     state.started = true;
     $("startOverlay").className = "overlay";
+    say("Cześć, Prezesie Maksymilianie! Zaczynamy pracę!");
     newTask();
   });
 
@@ -1029,6 +1105,7 @@
   $("btnSettings").addEventListener("click", function () {
     $("optSound").checked = state.sound;
     $("optAnim").checked = state.anim;
+    $("optSpeech").checked = state.speech;
     renderLevelPick();
     $("settingsOverlay").className = "overlay show";
   });
@@ -1042,6 +1119,12 @@
 
   $("optSound").addEventListener("change", function () {
     state.sound = this.checked; save();
+  });
+  $("optSpeech").addEventListener("change", function () {
+    state.speech = this.checked; save();
+    if (!state.speech && window.speechSynthesis) {
+      try { speechSynthesis.cancel(); } catch (e) {}
+    }
   });
   $("optAnim").addEventListener("change", function () {
     state.anim = this.checked; save(); applyAnimSetting();
