@@ -1,0 +1,1068 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Auto-Firma Maksa — nauka dodawania i odejmowania</title>
+<style>
+  /*
+    WAŻNE — bezpieczeństwo (epilepsja):
+    - brak jakichkolwiek migających/pulsujących animacji,
+    - wszystkie przejścia są powolne (>= 0.5s) i łagodne,
+    - stonowane, pastelowe kolory, brak ostrych kontrastów,
+    - animacje można całkowicie wyłączyć w Ustawieniach,
+    - respektujemy systemowe "prefers-reduced-motion".
+  */
+  :root {
+    --bg: #edf2f7;
+    --card: #ffffff;
+    --text: #33475b;
+    --text-soft: #64788c;
+    --accent: #4a7fb5;
+    --accent-dark: #3c6a99;
+    --success: #4c9a6a;
+    --success-bg: #e8f3ec;
+    --warn: #b98a3a;
+    --warn-bg: #f7efe0;
+    --lot: #dfe9f2;
+    --road: #e8e3d9;
+    --radius: 16px;
+    --anim: 1;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 17px;
+    line-height: 1.4;
+    -webkit-font-smoothing: antialiased;
+  }
+  button {
+    font-family: inherit;
+    cursor: pointer;
+    border: none;
+    transition: background-color 0.5s ease, opacity 0.5s ease, transform 0.5s ease;
+  }
+  button:active { transform: scale(0.97); }
+
+  .wrap { max-width: 860px; margin: 0 auto; padding: 12px 16px 28px; }
+
+  /* ---------- Nagłówek firmy ---------- */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    background: var(--card);
+    border-radius: var(--radius);
+    padding: 12px 18px;
+    box-shadow: 0 2px 8px rgba(51,71,91,0.08);
+  }
+  .brand { display: flex; align-items: center; }
+  .brand .logo { font-size: 2rem; margin-right: 10px; }
+  .brand h1 { font-size: 1.25rem; margin: 0; }
+  .brand .title { color: var(--text-soft); font-size: 0.9rem; }
+  .hud { display: flex; align-items: center; }
+  .hud > * { margin-left: 10px; }
+  .money {
+    background: var(--success-bg);
+    color: var(--success);
+    font-weight: 700;
+    padding: 8px 14px;
+    border-radius: 999px;
+    font-size: 1.05rem;
+    transition: background-color 0.6s ease;
+  }
+  .iconbtn {
+    background: var(--bg);
+    border-radius: 999px;
+    padding: 8px 14px;
+    font-size: 1rem;
+    color: var(--text);
+  }
+  .iconbtn:hover { background: #dde5ee; }
+
+  /* ---------- Pasek postępu poziomu ---------- */
+  .levelbar {
+    margin: 14px 0 0;
+    background: var(--card);
+    border-radius: var(--radius);
+    padding: 10px 18px;
+    box-shadow: 0 2px 8px rgba(51,71,91,0.08);
+  }
+  .levelbar .row { display: flex; justify-content: space-between; font-size: 0.92rem; color: var(--text-soft); }
+  .track {
+    margin-top: 8px;
+    height: 12px;
+    background: var(--bg);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .fill {
+    height: 100%;
+    width: 0;
+    background: var(--accent);
+    border-radius: 999px;
+    transition: width 0.9s ease;
+  }
+
+  /* ---------- Karta zadania ---------- */
+  .task {
+    margin-top: 14px;
+    background: var(--card);
+    border-radius: var(--radius);
+    padding: 18px;
+    box-shadow: 0 2px 8px rgba(51,71,91,0.08);
+  }
+  .story { font-size: 1.15rem; font-weight: 600; }
+  .story-sub { color: var(--text-soft); margin-top: 4px; }
+
+  /* Parking i droga */
+  .scene { margin-top: 14px; }
+  .lot {
+    background: var(--lot);
+    border: 2px dashed #b8c9d9;
+    border-radius: var(--radius);
+    min-height: 92px;
+    padding: 12px;
+  }
+  .lot-label, .road-label {
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-soft);
+    margin-bottom: 6px;
+  }
+  .groups { display: flex; flex-wrap: wrap; }
+  .group {
+    display: flex;
+    margin: 4px 14px 4px 0;
+    padding: 4px 6px;
+    background: rgba(255,255,255,0.5);
+    border-radius: 12px;
+  }
+  .car {
+    display: inline-block;
+    width: 46px;
+    font-size: 2rem;
+    text-align: center;
+    position: relative;
+    opacity: 1;
+    overflow: visible;
+    transition: opacity 1.1s ease, width 1.1s ease, transform 1.1s ease;
+  }
+  .car.small { width: 36px; font-size: 1.5rem; }
+  .car.entering { opacity: 0; transform: translateX(-30px); }
+  .car.leaving { opacity: 0; width: 0; }
+  .car .num {
+    position: absolute;
+    top: -16px;
+    left: 0;
+    right: 0;
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--accent-dark);
+    opacity: 0;
+    transition: opacity 0.7s ease;
+  }
+  .car .num.show { opacity: 1; }
+  .road {
+    margin-top: 10px;
+    background: var(--road);
+    border-radius: var(--radius);
+    min-height: 56px;
+    padding: 10px 12px;
+  }
+  .road .cars { display: flex; flex-wrap: wrap; }
+  .road .car { opacity: 0.85; }
+  .road .car.entering { opacity: 0; transform: translateX(30px); }
+
+  /* ---------- Równanie i klawiatura ---------- */
+  .answer-area {
+    margin-top: 16px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .equation {
+    font-size: 2.1rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    padding: 6px 0;
+  }
+  .equation .slot {
+    display: inline-block;
+    min-width: 64px;
+    padding: 2px 10px;
+    border-bottom: 4px solid var(--accent);
+    text-align: center;
+    color: var(--accent-dark);
+  }
+  .equation .slot.empty { color: #b0c2d4; }
+
+  .keypad {
+    display: grid;
+    grid-template-columns: repeat(3, 72px);
+    grid-gap: 8px;
+  }
+  .keypad button {
+    height: 56px;
+    font-size: 1.5rem;
+    font-weight: 700;
+    border-radius: 14px;
+    background: var(--bg);
+    color: var(--text);
+  }
+  .keypad button:hover { background: #dde5ee; }
+  .keypad .ok {
+    background: var(--success);
+    color: #fff;
+  }
+  .keypad .ok:hover { background: #3f8459; }
+  .keypad .del { font-size: 1.2rem; }
+
+  .helpers { margin-top: 12px; }
+  .helpers button {
+    background: var(--bg);
+    border-radius: 999px;
+    padding: 10px 18px;
+    font-size: 1rem;
+    color: var(--accent-dark);
+    font-weight: 600;
+    margin-right: 8px;
+  }
+  .helpers button:hover { background: #dde5ee; }
+
+  /* ---------- Komunikaty ---------- */
+  .banner {
+    margin-top: 14px;
+    border-radius: var(--radius);
+    padding: 14px 18px;
+    font-size: 1.1rem;
+    font-weight: 600;
+    opacity: 0;
+    transition: opacity 0.7s ease;
+    display: none;
+  }
+  .banner.show { display: block; opacity: 1; }
+  .banner.good { background: var(--success-bg); color: var(--success); }
+  .banner.try { background: var(--warn-bg); color: var(--warn); }
+  .banner .next {
+    display: inline-block;
+    margin-top: 10px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 1.05rem;
+    font-weight: 700;
+    padding: 12px 26px;
+    border-radius: 999px;
+  }
+  .banner .next:hover { background: var(--accent-dark); }
+
+  /* ---------- Nakładki (sklep, ustawienia, awans, start) ---------- */
+  .overlay {
+    position: fixed;
+    inset: 0;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(51,71,91,0.45);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    z-index: 10;
+  }
+  .overlay.show { display: flex; }
+  .modal {
+    background: var(--card);
+    border-radius: 20px;
+    max-width: 560px;
+    width: 100%;
+    max-height: 86vh;
+    overflow-y: auto;
+    padding: 22px;
+    box-shadow: 0 10px 40px rgba(51,71,91,0.25);
+  }
+  .modal h2 { margin: 0 0 6px; font-size: 1.3rem; }
+  .modal .sub { color: var(--text-soft); margin-bottom: 14px; }
+  .modal .close {
+    float: right;
+    background: var(--bg);
+    border-radius: 999px;
+    width: 38px; height: 38px;
+    font-size: 1.1rem;
+  }
+
+  .shop-item {
+    display: flex;
+    align-items: center;
+    padding: 10px 0;
+    border-bottom: 1px solid #eef2f6;
+  }
+  .shop-item .emoji { font-size: 2rem; width: 52px; }
+  .shop-item .name { flex: 1; font-weight: 600; }
+  .shop-item .price { color: var(--text-soft); margin-right: 12px; }
+  .shop-item button {
+    background: var(--accent);
+    color: #fff;
+    border-radius: 999px;
+    padding: 8px 16px;
+    font-weight: 700;
+  }
+  .shop-item button:disabled {
+    background: #c8d4e0;
+    cursor: default;
+  }
+  .shop-item.owned button { background: var(--success); }
+  .shop-math {
+    margin-top: 12px;
+    background: var(--success-bg);
+    color: var(--success);
+    border-radius: 12px;
+    padding: 10px 14px;
+    font-weight: 700;
+    font-size: 1.1rem;
+    display: none;
+  }
+  .shop-math.show { display: block; }
+  .garage-row { font-size: 1.9rem; margin-top: 8px; line-height: 1.6; }
+
+  .setrow { margin: 14px 0; }
+  .setrow label { font-weight: 600; }
+  .setrow .desc { color: var(--text-soft); font-size: 0.9rem; margin-top: 2px; }
+  .levelpick button {
+    background: var(--bg);
+    border-radius: 10px;
+    padding: 10px 16px;
+    font-weight: 700;
+    margin: 4px 6px 0 0;
+  }
+  .levelpick button.active { background: var(--accent); color: #fff; }
+  .danger {
+    background: #f6e4e4;
+    color: #a05252;
+    border-radius: 999px;
+    padding: 10px 18px;
+    font-weight: 600;
+  }
+
+  /* Ekran startowy / awans */
+  .hero { text-align: center; padding: 10px 6px 6px; }
+  .hero .big { font-size: 3.4rem; }
+  .hero h2 { font-size: 1.6rem; margin: 10px 0 4px; }
+  .hero p { color: var(--text-soft); max-width: 420px; margin: 6px auto; }
+  .hero .go {
+    margin-top: 16px;
+    background: var(--success);
+    color: #fff;
+    font-size: 1.25rem;
+    font-weight: 700;
+    padding: 16px 40px;
+    border-radius: 999px;
+  }
+  .hero .go:hover { background: #3f8459; }
+
+  /* Wyłączenie animacji (ustawienie lub preferencja systemowa) */
+  body.no-anim * { transition: none !important; }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+  }
+
+  @media (max-width: 640px) {
+    .equation { font-size: 1.7rem; }
+    .keypad { grid-template-columns: repeat(3, 62px); }
+    .keypad button { height: 50px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="brand">
+      <div class="logo">🚗</div>
+      <div>
+        <h1>Auto-Firma Maksa</h1>
+        <div class="title" id="companyTitle">Mały Garaż</div>
+      </div>
+    </div>
+    <div class="hud">
+      <div class="money" id="moneyBox">0 zł</div>
+      <button class="iconbtn" id="btnGarage" type="button">🏁 Salon aut</button>
+      <button class="iconbtn" id="btnSettings" type="button" aria-label="Ustawienia">⚙️</button>
+    </div>
+  </header>
+
+  <div class="levelbar">
+    <div class="row">
+      <span id="levelName">Poziom 1 · Dodawanie do 5</span>
+      <span id="levelProgress">Zlecenia: 0/10</span>
+    </div>
+    <div class="track"><div class="fill" id="levelFill"></div></div>
+  </div>
+
+  <div class="task">
+    <div class="story" id="storyText">…</div>
+    <div class="story-sub" id="storySub"></div>
+
+    <div class="scene">
+      <div class="lot">
+        <div class="lot-label">🅿️ Parking firmy</div>
+        <div class="groups" id="lotGroups"></div>
+      </div>
+      <div class="road" id="roadBox" style="display:none;">
+        <div class="road-label" id="roadLabel">🛣️ Wyjechały</div>
+        <div class="cars" id="roadCars"></div>
+      </div>
+    </div>
+
+    <div class="answer-area">
+      <div class="equation" id="equation"></div>
+      <div class="keypad" id="keypad">
+        <button type="button" data-k="1">1</button>
+        <button type="button" data-k="2">2</button>
+        <button type="button" data-k="3">3</button>
+        <button type="button" data-k="4">4</button>
+        <button type="button" data-k="5">5</button>
+        <button type="button" data-k="6">6</button>
+        <button type="button" data-k="7">7</button>
+        <button type="button" data-k="8">8</button>
+        <button type="button" data-k="9">9</button>
+        <button type="button" class="del" data-k="del">⌫</button>
+        <button type="button" data-k="0">0</button>
+        <button type="button" class="ok" data-k="ok">✓</button>
+      </div>
+    </div>
+
+    <div class="helpers">
+      <button type="button" id="btnCount">👆 Policz ze mną</button>
+    </div>
+
+    <div class="banner" id="banner"></div>
+  </div>
+</div>
+
+<!-- Ekran startowy -->
+<div class="overlay show" id="startOverlay">
+  <div class="modal hero">
+    <div class="big">🚗🚕🚙</div>
+    <h2>Auto-Firma Maksa</h2>
+    <p>Cześć, Prezesie Maksymilianie! Twoja firma samochodowa czeka.
+       Przyjmuj zlecenia, licz auta na parkingu i zarabiaj pieniądze na nowe samochody!</p>
+    <button class="go" id="btnStart" type="button">🔑 Zacznij pracę</button>
+  </div>
+</div>
+
+<!-- Awans -->
+<div class="overlay" id="levelUpOverlay">
+  <div class="modal hero">
+    <div class="big" id="lvlEmoji">🏆</div>
+    <h2 id="lvlTitle">Twoja firma rośnie!</h2>
+    <p id="lvlText"></p>
+    <button class="go" id="btnLevelGo" type="button">Do roboty! 💪</button>
+  </div>
+</div>
+
+<!-- Salon aut -->
+<div class="overlay" id="shopOverlay">
+  <div class="modal">
+    <button class="close" type="button" data-close="shopOverlay">✕</button>
+    <h2>🏁 Salon aut</h2>
+    <div class="sub">Zarobione pieniądze możesz wydać na auta do swojej firmy.</div>
+    <div><strong>Twój garaż:</strong></div>
+    <div class="garage-row" id="garageRow">🅿️ (jeszcze pusto)</div>
+    <div class="shop-math" id="shopMath"></div>
+    <div id="shopList"></div>
+  </div>
+</div>
+
+<!-- Ustawienia -->
+<div class="overlay" id="settingsOverlay">
+  <div class="modal">
+    <button class="close" type="button" data-close="settingsOverlay">✕</button>
+    <h2>⚙️ Ustawienia (dla rodzica)</h2>
+    <div class="setrow">
+      <label><input type="checkbox" id="optSound"> Dźwięki</label>
+      <div class="desc">Ciche, łagodne tony przy poprawnej odpowiedzi.</div>
+    </div>
+    <div class="setrow">
+      <label><input type="checkbox" id="optAnim"> Łagodne animacje</label>
+      <div class="desc">Powolne wjeżdżanie i odjeżdżanie aut. Bez migania i błysków.
+        Wyłącz, jeśli wolisz, aby nic się nie ruszało.</div>
+    </div>
+    <div class="setrow">
+      <label>Poziom nauki:</label>
+      <div class="levelpick" id="levelPick"></div>
+      <div class="desc">1: dodawanie do 5 · 2: dodawanie do 10 · 3: odejmowanie do 10 ·
+        4: dodawanie i odejmowanie do 10 · 5: do 20</div>
+    </div>
+    <div class="setrow">
+      <button class="danger" id="btnReset" type="button">Zacznij od nowa (kasuje postępy)</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* =====================  STAN GRY  ===================== */
+
+  var STORAGE_KEY = "autofirma-maksa-v1";
+
+  var LEVELS = [
+    { name: "Poziom 1 · Dodawanie do 5",              ops: ["+"],      max: 5,  reward: 10, goal: 10, title: "Mały Garaż" },
+    { name: "Poziom 2 · Dodawanie do 10",             ops: ["+"],      max: 10, reward: 15, goal: 10, title: "Warsztat Maksa" },
+    { name: "Poziom 3 · Odejmowanie do 10",           ops: ["-"],      max: 10, reward: 20, goal: 10, title: "Auto Salon Maks" },
+    { name: "Poziom 4 · Dodawanie i odejmowanie do 10", ops: ["+","-"], max: 10, reward: 25, goal: 10, title: "Firma Transportowa Maks" },
+    { name: "Poziom 5 · Dodawanie i odejmowanie do 20", ops: ["+","-"], max: 20, reward: 30, goal: 12, title: "Auto-Imperium Maksymiliana" }
+  ];
+
+  var SHOP = [
+    { id: "van",     emoji: "🚐", name: "Van dostawczy",   price: 50 },
+    { id: "taxi",    emoji: "🚕", name: "Taksówka",        price: 60 },
+    { id: "suv",     emoji: "🚙", name: "Terenówka",       price: 80 },
+    { id: "traktor", emoji: "🚜", name: "Traktor",         price: 90 },
+    { id: "bus",     emoji: "🚌", name: "Autobus",         price: 100 },
+    { id: "truck",   emoji: "🚚", name: "Ciężarówka",      price: 110 },
+    { id: "police",  emoji: "🚓", name: "Radiowóz",        price: 130 },
+    { id: "fire",    emoji: "🚒", name: "Wóz strażacki",   price: 150 },
+    { id: "tir",     emoji: "🚛", name: "Wielki TIR",      price: 180 },
+    { id: "race",    emoji: "🏎️", name: "Wyścigówka",     price: 200 }
+  ];
+
+  var CAR_EMOJIS = ["🚗", "🚕", "🚙", "🚐", "🚓", "🚑", "🚌", "🚚"];
+
+  var STORIES_ADD = [
+    { head: "📦 Nowa dostawa!",        text: "Do Twojej firmy przyjechały nowe auta." },
+    { head: "🔨 Udana aukcja!",        text: "Kupiłeś nowe samochody na aukcji." },
+    { head: "🔧 Klienci w warsztacie!", text: "Klienci przyprowadzili auta do Twojego warsztatu." },
+    { head: "🎉 Firma rośnie!",        text: "Zamówiłeś nowe auta i właśnie przyjechały." }
+  ];
+  var STORIES_SUB = [
+    { head: "💰 Dobry klient!",   text: "Klient kupił od Ciebie samochody.",        road: "💰 Sprzedane" },
+    { head: "🛣️ Ruszamy w trasę!", text: "Twoje auta pojechały w trasę z dostawą.",  road: "🛣️ W trasie" },
+    { head: "🔧 Naprawione!",     text: "Naprawione auta wróciły do właścicieli.",  road: "🏠 Wróciły do właścicieli" },
+    { head: "🧽 Myjnia!",         text: "Część aut pojechała do myjni.",            road: "🧽 W myjni" }
+  ];
+
+  var state = {
+    level: 0,            // indeks w LEVELS
+    money: 0,
+    progress: 0,         // poprawne zlecenia na obecnym poziomie
+    owned: [],           // id kupionych aut
+    sound: true,
+    anim: true,
+    started: false
+  };
+
+  function save() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+  }
+  function load() {
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      var s = JSON.parse(raw);
+      if (s && typeof s === "object") {
+        state.level = Math.min(Math.max(s.level | 0, 0), LEVELS.length - 1);
+        state.money = Math.max(s.money | 0, 0);
+        state.progress = Math.max(s.progress | 0, 0);
+        state.owned = Array.isArray(s.owned) ? s.owned : [];
+        state.sound = s.sound !== false;
+        state.anim = s.anim !== false;
+      }
+    } catch (e) {}
+  }
+
+  /* =====================  POMOCNICZE  ===================== */
+
+  function $(id) { return document.getElementById(id); }
+  function rand(n) { return Math.floor(Math.random() * n); }
+  function pick(arr) { return arr[rand(arr.length)]; }
+
+  // Polska odmiana: 1 auto, 2 auta, 5 aut
+  function autaWord(n) {
+    if (n === 1) return "auto";
+    var d = n % 10, h = n % 100;
+    if (d >= 2 && d <= 4 && (h < 12 || h > 14)) return "auta";
+    return "aut";
+  }
+
+  var timeouts = [];
+  function later(fn, ms) {
+    if (!animOn()) ms = 0;
+    timeouts.push(setTimeout(fn, ms));
+  }
+  function clearTimers() {
+    for (var i = 0; i < timeouts.length; i++) clearTimeout(timeouts[i]);
+    timeouts = [];
+  }
+  function animOn() {
+    return state.anim && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
+
+  /* =====================  DŹWIĘK (łagodny)  ===================== */
+
+  var audioCtx = null;
+  function tone(freq, delayMs, durMs) {
+    if (!state.sound) return;
+    try {
+      if (!audioCtx) {
+        var AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        audioCtx = new AC();
+      }
+      var t = audioCtx.currentTime + delayMs / 1000;
+      var osc = audioCtx.createOscillator();
+      var gain = audioCtx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.linearRampToValueAtTime(0.07, t + 0.04);
+      gain.gain.linearRampToValueAtTime(0.0001, t + durMs / 1000);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(t);
+      osc.stop(t + durMs / 1000 + 0.05);
+    } catch (e) {}
+  }
+  function soundGood()   { tone(523, 0, 350); tone(659, 180, 400); }
+  function soundBuy()    { tone(440, 0, 300); tone(554, 150, 350); }
+  function soundLevel()  { tone(523, 0, 300); tone(659, 200, 300); tone(784, 400, 500); }
+
+  /* =====================  ZADANIA  ===================== */
+
+  var task = null;     // { op, a, b, answer, story, emoji }
+  var typed = "";
+  var attempts = 0;
+  var solved = false;
+
+  function makeTask() {
+    var lvl = LEVELS[state.level];
+    var op = pick(lvl.ops);
+    var a, b;
+    if (op === "+") {
+      // a + b <= max, oba co najmniej 1
+      a = 1 + rand(lvl.max - 1);
+      b = 1 + rand(lvl.max - a);
+      // dwie różne grupy aut — widać składniki dodawania: a jednych + b drugich
+      var e1 = pick(CAR_EMOJIS);
+      var e2 = e1;
+      while (e2 === e1) e2 = pick(CAR_EMOJIS);
+      return {
+        op: "+", a: a, b: b, answer: a + b,
+        story: pick(STORIES_ADD), emoji: e1, emoji2: e2
+      };
+    }
+    // odejmowanie: a - b, wynik >= 0 (czasem 0 — "sprzedałeś wszystkie!")
+    a = 2 + rand(lvl.max - 1);
+    b = 1 + rand(a - 1);
+    if (rand(10) === 0) b = a; // rzadko: wszystkie wyjeżdżają
+    return {
+      op: "-", a: a, b: b, answer: a - b,
+      story: pick(STORIES_SUB), emoji: pick(CAR_EMOJIS)
+    };
+  }
+
+  function carSpan(emoji, small) {
+    var s = document.createElement("span");
+    s.className = "car" + (small ? " small" : "");
+    s.innerHTML = emoji + '<span class="num"></span>';
+    return s;
+  }
+
+  // Auta w grupach po 5 — łatwiej liczyć
+  function addCarToLot(emoji, small, entering) {
+    var groups = $("lotGroups");
+    var group = groups.lastElementChild;
+    if (!group || group.children.length >= 5) {
+      group = document.createElement("div");
+      group.className = "group";
+      groups.appendChild(group);
+    }
+    var car = carSpan(emoji, small);
+    if (entering && animOn()) {
+      car.className += " entering";
+      group.appendChild(car);
+      // wymuś reflow, potem łagodny wjazd
+      void car.offsetWidth;
+      later(function () { car.classList.remove("entering"); }, 30);
+    } else {
+      group.appendChild(car);
+    }
+    return car;
+  }
+
+  function addCarToRoad(emoji, small) {
+    var car = carSpan(emoji, small);
+    if (animOn()) {
+      car.className += " entering";
+      $("roadCars").appendChild(car);
+      void car.offsetWidth;
+      later(function () { car.classList.remove("entering"); }, 30);
+    } else {
+      $("roadCars").appendChild(car);
+    }
+    return car;
+  }
+
+  function lotCars() {
+    return $("lotGroups").querySelectorAll(".car");
+  }
+
+  function renderEquation() {
+    var shown = typed === "" ? "?" : typed;
+    var cls = typed === "" ? "slot empty" : "slot";
+    $("equation").innerHTML =
+      task.a + " " + (task.op === "+" ? "+" : "−") + " " + task.b +
+      ' = <span class="' + cls + '">' + shown + "</span>";
+  }
+
+  function newTask() {
+    clearTimers();
+    task = makeTask();
+    typed = "";
+    attempts = 0;
+    solved = false;
+
+    var small = task.op === "+" ? (task.answer > 12) : (task.a > 12);
+
+    $("banner").className = "banner";
+    $("banner").innerHTML = "";
+    $("storyText").textContent = task.story.head + " " + task.story.text;
+    $("lotGroups").innerHTML = "";
+    $("roadCars").innerHTML = "";
+    renderEquation();
+
+    var i;
+    if (task.op === "+") {
+      $("roadBox").style.display = "none";
+      $("storySub").textContent =
+        "Na parkingu " + (task.a === 1 ? "stoi" : "stoją") + " już " + task.a + " " + autaWord(task.a) +
+        ". Przyjeżdża jeszcze " + task.b + " " + autaWord(task.b) +
+        ". Ile aut będzie razem na parkingu?";
+      for (i = 0; i < task.a; i++) addCarToLot(task.emoji, small, false);
+      // nowe auta (innego typu) wjeżdżają po kolei, powoli
+      for (i = 0; i < task.b; i++) {
+        (function (idx) {
+          later(function () { addCarToLot(task.emoji2, small, true); }, 900 + idx * 800);
+        })(i);
+      }
+    } else {
+      $("roadBox").style.display = "block";
+      $("roadLabel").textContent = task.story.road;
+      $("storySub").textContent =
+        "Na parkingu " + (task.a === 1 ? "stoi" : "stoją") + " " + task.a + " " + autaWord(task.a) +
+        ". " + (task.b === 1 ? "Odjeżdża 1 auto" : "Odjeżdżają " + task.b + " " + autaWord(task.b)) +
+        ". Ile aut zostanie na parkingu?";
+      for (i = 0; i < task.a; i++) addCarToLot(task.emoji, small, false);
+      // po chwili auta odjeżdżają jedno po drugim
+      var cars = lotCars();
+      for (i = 0; i < task.b; i++) {
+        (function (idx) {
+          var car = cars[cars.length - 1 - idx];
+          later(function () {
+            if (animOn()) {
+              car.classList.add("leaving");
+              later(function () {
+                if (car.parentNode) car.parentNode.removeChild(car);
+              }, 1200);
+            } else if (car.parentNode) {
+              car.parentNode.removeChild(car);
+            }
+            addCarToRoad(task.emoji, small);
+          }, 1200 + idx * 1000);
+        })(i);
+      }
+    }
+  }
+
+  /* =====================  LICZENIE ZE MNĄ  ===================== */
+
+  function countWithMe(done) {
+    // Numerki 1..N pojawiają się kolejno nad autami na parkingu
+    var cars = lotCars();
+    var visible = [];
+    for (var i = 0; i < cars.length; i++) {
+      if (!cars[i].classList.contains("leaving")) visible.push(cars[i]);
+    }
+    // schowaj poprzednie numerki
+    for (i = 0; i < visible.length; i++) {
+      visible[i].querySelector(".num").classList.remove("show");
+    }
+    for (i = 0; i < visible.length; i++) {
+      (function (idx) {
+        later(function () {
+          var num = visible[idx].querySelector(".num");
+          num.textContent = idx + 1;
+          num.classList.add("show");
+          tone(392 + idx * 20, 0, 180);
+          if (idx === visible.length - 1 && done) later(done, 700);
+        }, 400 + idx * 700);
+      })(i);
+    }
+    if (visible.length === 0 && done) later(done, 400);
+  }
+
+  /* =====================  ODPOWIEDZI  ===================== */
+
+  function onKey(k) {
+    if (solved || !task) return;
+    if (k === "del") {
+      typed = typed.slice(0, -1);
+    } else if (k === "ok") {
+      checkAnswer();
+      return;
+    } else if (typed.length < 2) {
+      if (!(typed === "" && k === "0" && task.answer !== 0)) typed += k;
+      else typed = k;
+    }
+    renderEquation();
+  }
+
+  function checkAnswer() {
+    if (typed === "") return;
+    var val = parseInt(typed, 10);
+    var lvl = LEVELS[state.level];
+    var banner = $("banner");
+
+    if (val === task.answer) {
+      solved = true;
+      var reward = attempts === 0 ? lvl.reward : Math.max(5, Math.round(lvl.reward / 2));
+      state.money += reward;
+      if (attempts === 0) state.progress += 1;
+      save();
+      soundGood();
+      renderEquation();
+      updateHud();
+
+      var praise = pick(["Brawo, Prezesie!", "Świetna robota!", "Doskonale!", "Tak jest!", "Super!"]);
+      banner.className = "banner good show";
+      banner.innerHTML = "✅ " + praise + " " +
+        task.a + " " + (task.op === "+" ? "+" : "−") + " " + task.b + " = <strong>" + task.answer + "</strong>. " +
+        "Zarabiasz <strong>" + reward + " zł</strong>!" +
+        '<br><button class="next" type="button" id="btnNext">🚚 Następne zlecenie</button>';
+      $("btnNext").addEventListener("click", nextAfterSolve);
+      $("btnNext").focus();
+    } else {
+      attempts += 1;
+      typed = "";
+      renderEquation();
+      if (attempts === 1) {
+        banner.className = "banner try show";
+        banner.innerHTML = "🤔 Prawie! Policzmy auta razem — popatrz na parking.";
+        countWithMe(null);
+      } else {
+        solved = true;
+        banner.className = "banner try show";
+        banner.innerHTML = "💡 Poprawna odpowiedź to <strong>" + task.answer + "</strong>. " +
+          task.a + " " + (task.op === "+" ? "+" : "−") + " " + task.b + " = " + task.answer + ". " +
+          "Policz auta ze mną i lecimy dalej!" +
+          '<br><button class="next" type="button" id="btnNext">🚚 Następne zlecenie</button>';
+        typed = String(task.answer);
+        renderEquation();
+        countWithMe(null);
+        $("btnNext").addEventListener("click", nextAfterSolve);
+      }
+    }
+  }
+
+  function nextAfterSolve() {
+    var lvl = LEVELS[state.level];
+    if (state.progress >= lvl.goal) {
+      levelUp();
+    } else {
+      updateHud();
+      newTask();
+    }
+  }
+
+  /* =====================  POZIOMY  ===================== */
+
+  function levelUp() {
+    var bonus = 50;
+    state.money += bonus;
+    var isLast = state.level >= LEVELS.length - 1;
+    if (!isLast) state.level += 1;
+    state.progress = 0;
+    save();
+    soundLevel();
+    updateHud();
+
+    var lvl = LEVELS[state.level];
+    $("lvlEmoji").textContent = isLast ? "👑" : "🏆";
+    $("lvlTitle").textContent = isLast ? "Jesteś mistrzem!" : "Twoja firma rośnie!";
+    $("lvlText").innerHTML = (isLast
+      ? "Ukończyłeś wszystkie poziomy! Twoja firma to teraz <strong>" + lvl.title + "</strong>. Graj dalej i powiększaj majątek!"
+      : "Awans! Twoja firma nazywa się teraz <strong>" + lvl.title + "</strong>.<br>Nowe wyzwanie: " + lvl.name + ".")
+      + "<br>Premia: <strong>+" + bonus + " zł</strong> 💰";
+    $("levelUpOverlay").className = "overlay show";
+  }
+
+  /* =====================  HUD / SKLEP / USTAWIENIA  ===================== */
+
+  function updateHud() {
+    var lvl = LEVELS[state.level];
+    $("moneyBox").textContent = state.money + " zł";
+    $("companyTitle").textContent = lvl.title;
+    $("levelName").textContent = lvl.name;
+    $("levelProgress").textContent = "Zlecenia: " + state.progress + "/" + lvl.goal;
+    $("levelFill").style.width = Math.min(100, Math.round(state.progress / lvl.goal * 100)) + "%";
+  }
+
+  function renderShop() {
+    var list = $("shopList");
+    list.innerHTML = "";
+    var garage = "";
+    for (var i = 0; i < SHOP.length; i++) {
+      (function (item) {
+        var owned = state.owned.indexOf(item.id) !== -1;
+        if (owned) garage += item.emoji + " ";
+        var row = document.createElement("div");
+        row.className = "shop-item" + (owned ? " owned" : "");
+        row.innerHTML =
+          '<span class="emoji">' + item.emoji + "</span>" +
+          '<span class="name">' + item.name + "</span>" +
+          '<span class="price">' + item.price + " zł</span>";
+        var btn = document.createElement("button");
+        btn.type = "button";
+        if (owned) {
+          btn.textContent = "✓ Kupione";
+          btn.disabled = true;
+        } else if (state.money >= item.price) {
+          btn.textContent = "Kup";
+          btn.addEventListener("click", function () { buyCar(item); });
+        } else {
+          btn.textContent = "Za mało zł";
+          btn.disabled = true;
+        }
+        row.appendChild(btn);
+        list.appendChild(row);
+      })(SHOP[i]);
+    }
+    $("garageRow").textContent = garage === "" ? "🅿️ (jeszcze pusto)" : garage;
+  }
+
+  function buyCar(item) {
+    if (state.money < item.price || state.owned.indexOf(item.id) !== -1) return;
+    var before = state.money;
+    state.money -= item.price;
+    state.owned.push(item.id);
+    save();
+    soundBuy();
+    updateHud();
+    renderShop();
+    // Zakup to też matematyka! Pokaż odejmowanie na prawdziwych pieniądzach.
+    var m = $("shopMath");
+    m.textContent = "💰 " + before + " zł − " + item.price + " zł = " + state.money + " zł";
+    m.className = "shop-math show";
+  }
+
+  function renderLevelPick() {
+    var box = $("levelPick");
+    box.innerHTML = "";
+    for (var i = 0; i < LEVELS.length; i++) {
+      (function (idx) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.textContent = "Poziom " + (idx + 1);
+        b.className = idx === state.level ? "active" : "";
+        b.addEventListener("click", function () {
+          state.level = idx;
+          state.progress = 0;
+          save();
+          updateHud();
+          renderLevelPick();
+          newTask();
+        });
+        box.appendChild(b);
+      })(i);
+    }
+  }
+
+  function applyAnimSetting() {
+    document.body.className = animOn() ? "" : "no-anim";
+  }
+
+  /* =====================  ZDARZENIA  ===================== */
+
+  $("keypad").addEventListener("click", function (e) {
+    var k = e.target && e.target.getAttribute ? e.target.getAttribute("data-k") : null;
+    if (k) onKey(k);
+  });
+
+  document.addEventListener("keydown", function (e) {
+    if (!state.started) return;
+    if ($("shopOverlay").classList.contains("show") ||
+        $("settingsOverlay").classList.contains("show") ||
+        $("levelUpOverlay").classList.contains("show")) return;
+    if (e.key >= "0" && e.key <= "9") onKey(e.key);
+    else if (e.key === "Backspace") { onKey("del"); e.preventDefault(); }
+    else if (e.key === "Enter") {
+      if (solved) { nextAfterSolve(); }
+      else onKey("ok");
+    }
+  });
+
+  $("btnCount").addEventListener("click", function () { countWithMe(null); });
+
+  $("btnStart").addEventListener("click", function () {
+    state.started = true;
+    $("startOverlay").className = "overlay";
+    newTask();
+  });
+
+  $("btnLevelGo").addEventListener("click", function () {
+    $("levelUpOverlay").className = "overlay";
+    newTask();
+  });
+
+  $("btnGarage").addEventListener("click", function () {
+    $("shopMath").className = "shop-math";
+    renderShop();
+    $("shopOverlay").className = "overlay show";
+  });
+
+  $("btnSettings").addEventListener("click", function () {
+    $("optSound").checked = state.sound;
+    $("optAnim").checked = state.anim;
+    renderLevelPick();
+    $("settingsOverlay").className = "overlay show";
+  });
+
+  var closeBtns = document.querySelectorAll("[data-close]");
+  for (var c = 0; c < closeBtns.length; c++) {
+    closeBtns[c].addEventListener("click", function () {
+      $(this.getAttribute("data-close")).className = "overlay";
+    });
+  }
+
+  $("optSound").addEventListener("change", function () {
+    state.sound = this.checked; save();
+  });
+  $("optAnim").addEventListener("change", function () {
+    state.anim = this.checked; save(); applyAnimSetting();
+  });
+
+  $("btnReset").addEventListener("click", function () {
+    if (!confirm("Na pewno skasować wszystkie postępy Maksa?")) return;
+    try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+    state.level = 0; state.money = 0; state.progress = 0; state.owned = [];
+    save();
+    updateHud();
+    $("settingsOverlay").className = "overlay";
+    newTask();
+  });
+
+  /* =====================  START  ===================== */
+
+  load();
+  applyAnimSetting();
+  updateHud();
+})();
+</script>
+</body>
+</html>
